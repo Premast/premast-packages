@@ -58,7 +58,7 @@ function SeoScoreBadge({ score }) {
     <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
       <span style={{ fontSize: 11, fontWeight: 600, color }}>{score}</span>
       <svg width={size} height={size} style={{ flexShrink: 0 }}>
-        <circle cx={size/2} cy={size/2} r={r} fill="none" stroke="#353535" strokeWidth={2} />
+        <circle cx={size/2} cy={size/2} r={r} fill="none" stroke="var(--ant-color-fill-secondary)" strokeWidth={2} />
         <circle
           cx={size/2} cy={size/2} r={r}
           fill="none" stroke={color} strokeWidth={2}

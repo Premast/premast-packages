@@ -18,8 +18,9 @@ const { Content } = Layout;
  */
 function buildThemeFromTokens(tokens) {
   const t = tokens;
+  const light = t.mode === "light";
   return {
-    algorithm: [antdTheme.darkAlgorithm, antdTheme.compactAlgorithm],
+    algorithm: [light ? antdTheme.defaultAlgorithm : antdTheme.darkAlgorithm, antdTheme.compactAlgorithm],
     token: {
       colorPrimary: t.accent,
       colorBgBase: t.bg,
@@ -53,7 +54,21 @@ function buildThemeFromTokens(tokens) {
         siderBg: t.surface,
         triggerBg: t.bgSubtle,
       },
-      Menu: {
+      Menu: light
+        ? {
+            itemBg: t.surface,
+            subMenuItemBg: t.surface,
+            popupBg: t.surface,
+            itemColor: t.navItemInactive,
+            itemHoverBg: t.fill,
+            itemHoverColor: t.text,
+            groupTitleColor: t.navItemInactive,
+            // A quiet grey for the current page, not the accent.
+            itemSelectedBg: t.fill,
+            itemSelectedColor: t.text,
+            itemBorderRadius: 6,
+          }
+        : {
         darkItemBg: t.surface,
         darkSubMenuItemBg: t.bgSubtle,
         darkPopupBg: t.surface,
@@ -92,7 +107,7 @@ function buildThemeFromTokens(tokens) {
   };
 }
 
-function AdminAppLayoutInner({ children, sidebarItems, settingsSidebarItems, title }) {
+function AdminAppLayoutInner({ children, sidebarItems, settingsSidebarItems, title, mode }) {
   const { token } = antdTheme.useToken();
   const headerHeight = token.controlHeight * 2;
   const session = useOptionalSession();
@@ -114,9 +129,10 @@ function AdminAppLayoutInner({ children, sidebarItems, settingsSidebarItems, tit
             session={session}
             backHref="/admin"
             backLabel="Back to CMS"
+            mode={mode}
           />
         ) : (
-          <AdminSidebar sidebarItems={sidebarItems} title={title} session={session} />
+          <AdminSidebar sidebarItems={sidebarItems} title={title} session={session} mode={mode} />
         )}
       </Suspense>
       <Layout>
@@ -148,7 +164,12 @@ export function AdminAppLayout({ children, sidebarItems = [], settingsSidebarIte
 
   return (
     <ConfigProvider theme={themeConfig}>
-      <AdminAppLayoutInner sidebarItems={sidebarItems} settingsSidebarItems={settingsSidebarItems} title={title}>
+      <AdminAppLayoutInner
+        sidebarItems={sidebarItems}
+        settingsSidebarItems={settingsSidebarItems}
+        title={title}
+        mode={tokens.mode === "light" ? "light" : "dark"}
+      >
         {children}
       </AdminAppLayoutInner>
     </ConfigProvider>

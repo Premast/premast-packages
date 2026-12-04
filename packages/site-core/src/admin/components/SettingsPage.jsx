@@ -73,7 +73,7 @@ export function SettingsPage() {
               onChange={(checked) => toggle("blockAiBots", checked)}
               loading={saving}
             />
-            <span style={{ marginLeft: 12, color: "#888" }}>
+            <span style={{ marginLeft: 12, color: "var(--ant-color-text-tertiary)" }}>
               Block ClaudeBot, GPTBot, Google-Extended, and other AI crawlers in robots.txt
             </span>
           </Descriptions.Item>

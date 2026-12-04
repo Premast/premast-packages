@@ -89,7 +89,7 @@ export function createSiteConfig({ blocks = {}, categories = {}, plugins = [], s
   const puckConfig = buildPuckConfig(allBlocks, allCategories, fieldInjections, rootFields, fieldTypes);
   const adminSidebarItems = buildAdminSidebarItems(validatedPlugins);
   const settingsSidebarItems = buildSettingsSidebarItems(validatedPlugins);
-  const adminTokens = mergeAdminTokens(admin.theme);
+  const adminTokens = mergeAdminTokens(admin.theme, admin.mode);
   const adminTitle = admin.title || "CMS";
   const adminFooter = admin.footer ?? "Developed by Premastlab";
   const hooks = collectHooks(validatedPlugins);
