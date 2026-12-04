@@ -1,6 +1,15 @@
 import mongoose from "mongoose";
 import { z } from "zod";
 import { createContentItem, updateContentItem } from "@premast/site-core/services/content-save.js";
+
+const DATA_DESCRIPTION =
+  "Typed field values, keyed by field name, as the content type's `fields` define them " +
+  "(get_content_type shows them). On update only the fields you send change. " +
+  "Relations take item ids; send \"\" or null to clear a field.";
+
+function escapeRegex(s) {
+  return String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
 import { validatePuckContent } from "../block-discovery.js";
 
 function requireAuth(session) {
@@ -17,44 +26,77 @@ function requireAuth(session) {
 export function registerContentItemTools(server, getBlocks, cms = {}) {
   server.tool(
     "list_content_items",
-    "List content items, optionally filtered by content type",
+    "List content items, optionally filtered by content type, a search text or a related item. Pages through big collections (100 per page by default).",
     {
       contentType: z
         .string()
         .optional()
         .describe("Content type ID to filter by"),
+      type: z.string().optional().describe("Content type slug to filter by (instead of its ID)"),
       published: z
         .enum(["true", "false", "all"])
         .optional()
         .describe("Filter by published status. Default: all"),
+      q: z.string().optional().describe("Search in title, slug and the type's searchable fields"),
+      ref: z.string().optional().describe("Only items whose relation fields point at this item ID (e.g. a category)"),
+      page: z.number().int().min(1).optional().describe("Page number, from 1"),
+      limit: z.number().int().min(1).max(500).optional().describe("Items per page (default 100)"),
     },
-    async ({ contentType, published }) => {
+    async ({ contentType, type, published, q, ref, page = 1, limit = 100 }) => {
       requireAuth(server._mcpSession);
       const ContentItem = mongoose.models.ContentItem;
+      const ContentTypeModel = mongoose.models.ContentType;
       const filter = {};
+      let ct = null;
       if (contentType) {
         if (!mongoose.isValidObjectId(contentType)) {
           return { content: [{ type: "text", text: "Error: invalid content type ID" }], isError: true };
         }
         filter.contentType = contentType;
+        ct = await ContentTypeModel.findById(contentType, { fields: 1 }).lean();
+      } else if (type) {
+        ct = await ContentTypeModel.findOne({ slug: type }, { fields: 1 }).lean();
+        if (!ct) {
+          return { content: [{ type: "text", text: `Error: no content type "${type}"` }], isError: true };
+        }
+        filter.contentType = ct._id;
       }
       if (published === "true") filter.published = true;
       if (published === "false") filter.published = false;
+      if (ref) {
+        if (!mongoose.isValidObjectId(ref)) {
+          return { content: [{ type: "text", text: "Error: invalid ref ID" }], isError: true };
+        }
+        filter.refs = new mongoose.Types.ObjectId(ref);
+      }
+      if (q && q.trim()) {
+        const rx = { $regex: escapeRegex(q.trim().slice(0, 100)), $options: "i" };
+        filter.$or = [{ title: rx }, { slug: rx }];
+        for (const def of ct?.fields ?? []) {
+          if (def.searchable) filter.$or.push({ [`data.${def.name}`]: rx });
+        }
+      }
 
-      const items = await ContentItem.find(filter, {
-        title: 1,
-        slug: 1,
-        contentType: 1,
-        published: 1,
-        metadata: 1,
-        createdAt: 1,
-        updatedAt: 1,
-      })
-        .populate("contentType", "name slug urlPrefix")
-        .sort({ updatedAt: -1 })
-        .lean();
+      const [items, total] = await Promise.all([
+        ContentItem.find(filter, {
+          title: 1,
+          slug: 1,
+          contentType: 1,
+          published: 1,
+          metadata: 1,
+          data: 1,
+          createdAt: 1,
+          updatedAt: 1,
+        })
+          .populate("contentType", "name slug urlPrefix")
+          .sort({ updatedAt: -1, _id: -1 })
+          .skip((page - 1) * limit)
+          .limit(limit)
+          .lean(),
+        ContentItem.countDocuments(filter),
+      ]);
       return {
-        content: [{ type: "text", text: JSON.stringify({ data: items }, null, 2) }],
+        content: [{ type: "text", text: JSON.stringify({ data: items, total, page, limit }, null, 2) }],
       };
     },
   );
@@ -117,9 +159,10 @@ export function registerContentItemTools(server, getBlocks, cms = {}) {
         .record(z.any())
         .optional()
         .describe("Arbitrary metadata JSON"),
+      data: z.record(z.any()).optional().describe(DATA_DESCRIPTION),
       published: z.boolean().optional().describe("Publish immediately (default: false)"),
     },
-    async ({ title, slug, contentType, content, root, metadata, published }) => {
+    async ({ title, slug, contentType, content, root, metadata, data, published }) => {
       requireAuth(server._mcpSession);
       const ContentTypeModel = mongoose.models.ContentType;
 
@@ -168,6 +211,7 @@ export function registerContentItemTools(server, getBlocks, cms = {}) {
             contentType,
             content: puckData ? JSON.stringify(puckData) : "",
             metadata: metadata || {},
+            ...(data !== undefined ? { data } : {}),
             published: Boolean(published),
           },
           cms,
@@ -193,7 +237,7 @@ export function registerContentItemTools(server, getBlocks, cms = {}) {
 
   server.tool(
     "update_content_item",
-    "Update a content item's title, slug, content, metadata, or published status",
+    "Update a content item's title, slug, content, typed field values (data), metadata, or published status",
     {
       id: z.string().describe("Content item ID"),
       title: z.string().optional().describe("New title"),
@@ -214,9 +258,10 @@ export function registerContentItemTools(server, getBlocks, cms = {}) {
         .optional()
         .describe("Root-level props (e.g. SEO fields)"),
       metadata: z.record(z.any()).optional().describe("Updated metadata"),
+      data: z.record(z.any()).optional().describe(DATA_DESCRIPTION),
       published: z.boolean().optional().describe("Set published status"),
     },
-    async ({ id, title, slug, content, root, metadata, published }) => {
+    async ({ id, title, slug, content, root, metadata, data, published }) => {
       requireAuth(server._mcpSession);
       const ContentItem = mongoose.models.ContentItem;
 
@@ -244,6 +289,7 @@ export function registerContentItemTools(server, getBlocks, cms = {}) {
       if (title !== undefined) update.title = title;
       if (slug !== undefined) update.slug = slug;
       if (metadata !== undefined) update.metadata = metadata;
+      if (data !== undefined) update.data = data;
       if (published !== undefined) update.published = published;
 
       if (content !== undefined) {
