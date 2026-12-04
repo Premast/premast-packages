@@ -23,10 +23,37 @@ export const defaultAdminTokens = {
 };
 
 /**
+ * Light admin tokens: calm, low-saturation surfaces (white panels on a
+ * soft grey page), with the accent kept for the primary action. Pick
+ * them with `createSiteConfig({ admin: { mode: "light" } })`.
+ */
+export const lightAdminTokens = {
+  mode: "light",
+  bg: "#f6f6f7",
+  bgSubtle: "#efeff1",
+  surface: "#ffffff",
+  surfaceRaised: "#ffffff",
+  text: "#18181b",
+  textMuted: "#6b6b73",
+  border: "rgba(9, 9, 11, 0.12)",
+  borderStrong: "rgba(9, 9, 11, 0.2)",
+  borderSecondary: "rgba(9, 9, 11, 0.07)",
+  accent: "#2563eb",
+  accentOnAccent: "#ffffff",
+  accentMuted: "rgba(37, 99, 235, 0.12)",
+  fill: "rgba(9, 9, 11, 0.05)",
+  navItemInactive: "#52525b",
+};
+
+/**
  * Merge client overrides into admin tokens.
  * The actual Ant Design theme object is built at render time inside
  * AdminAppLayout using the client's antd instance (avoids dual-context issues).
+ *
+ * `mode`: "dark" (default) or "light". Overrides apply on top of the
+ * mode's tokens.
  */
-export function mergeAdminTokens(overrides = {}) {
-  return { ...defaultAdminTokens, ...overrides };
+export function mergeAdminTokens(overrides = {}, mode = "dark") {
+  const base = mode === "light" ? { ...defaultAdminTokens, ...lightAdminTokens } : { ...defaultAdminTokens, mode: "dark" };
+  return { ...base, ...overrides };
 }
