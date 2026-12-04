@@ -123,6 +123,9 @@ async function main() {
     AUTH_SECRET:
       process.env.AUTH_SECRET || crypto.randomBytes(32).toString("hex"),
     SITE_URL: BASE_URL,
+    // The public read API's key for private fields (specs send it).
+    PREMAST_READ_KEY:
+      process.env.PREMAST_READ_KEY || `e2e-read-${crypto.randomBytes(16).toString("hex")}`,
     NEXT_TELEMETRY_DISABLED: "1",
     PORT: String(PORT),
     E2E_PORT: String(PORT),

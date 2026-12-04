@@ -5,6 +5,7 @@ import * as contentItemHandlers from "./handlers/content-items.js";
 import * as authHandlers from "./handlers/auth.js";
 import * as settingsHandlers from "./handlers/settings.js";
 import * as redirectHandlers from "./handlers/redirects.js";
+import * as publicContentHandlers from "./handlers/public-content.js";
 import { requireAuth, optionalAuth } from "../auth/guard.js";
 
 const BOTH = ["super_admin", "editor"];
@@ -54,6 +55,14 @@ const CORE_ROUTES = {
   "GET /api/content-items/:id": requireAuth(contentItemHandlers.getContentItem, { roles: BOTH }),
   "PATCH /api/content-items/:id": requireAuth(contentItemHandlers.patchContentItem, { roles: BOTH }),
   "DELETE /api/content-items/:id": requireAuth(contentItemHandlers.deleteContentItem, { roles: BOTH }),
+
+  // --- Public read API (published content, no sign-in) ---
+  "GET /api/public/content-types": publicContentHandlers.listPublicContentTypes,
+  "GET /api/public/content/:type": publicContentHandlers.listPublicContent,
+  "GET /api/public/content/:type/:slug": publicContentHandlers.getPublicContent,
+
+  // --- Refresh the live site's cached pages ---
+  "POST /api/revalidate": requireAuth(publicContentHandlers.revalidateSite, { roles: BOTH }),
 
   // --- Redirects ---
   "GET /api/redirects": requireAuth(redirectHandlers.listRedirects, { roles: BOTH }),
