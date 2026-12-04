@@ -121,5 +121,10 @@ export function buildPuckConfig(
     : rootFields;
   const root = Object.keys(resolvedRootFields).length > 0 ? { fields: resolvedRootFields } : {};
 
-  return { components, categories: resolvedCategories, root };
+  const config = { components, categories: resolvedCategories, root };
+  // The custom field types (e.g. "media", "file") ride along, hidden
+  // from Puck, so admin forms outside Puck (typed content fields) can
+  // render the same pickers the blocks use.
+  Object.defineProperty(config, "fieldTypes", { value: { ...fieldTypes }, enumerable: false });
+  return config;
 }

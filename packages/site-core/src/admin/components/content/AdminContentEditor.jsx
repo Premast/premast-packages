@@ -9,6 +9,8 @@ import styles from "./AdminContentEditor.module.css";
 import { puckFieldOverrides, DrawerItemOverride, BlockSearchOverride } from "../../../puck/build-config.js";
 import { usePuckConfig } from "../../PuckConfigContext.jsx";
 import { PageMetaPanel } from "../pages/PageMetaPanel.jsx";
+import { AdminContentFieldsEditor } from "./AdminContentFieldsEditor.jsx";
+import { ContentFieldsForm } from "./ContentFieldsForm.jsx";
 
 const EMPTY_DATA = { content: [], root: {} };
 
@@ -45,6 +47,8 @@ export function AdminContentEditor({ contentId }) {
   const [pathPrefix, setPathPrefix] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  // The whole item, for content types with typed fields.
+  const [item, setItem] = useState(null);
 
   useEffect(() => {
     let active = true;
@@ -63,6 +67,7 @@ export function AdminContentEditor({ contentId }) {
         // by the GET /api/content-items/:id handler.
         setPathPrefix(json.data?.contentType?.urlPrefix ?? "");
         setEditorData(getInitialEditorData(json.data?.content ?? ""));
+        setItem(json.data ?? null);
       } catch (e) {
         if (!active) return;
         setError(e.message || "Failed to load content");
@@ -130,6 +135,13 @@ export function AdminContentEditor({ contentId }) {
     );
   }
 
+  // "fields" content types: data the site lays out, edited as a form.
+  if (item?.contentType?.editor === "fields") {
+    return <AdminContentFieldsEditor key={contentId} item={item} />;
+  }
+
+  const typeFields = item?.contentType?.fields ?? [];
+
   return (
     <Flex vertical gap={16}>
       <div className={`puck-theme ${styles.editorShell}`}>
@@ -170,6 +182,9 @@ export function AdminContentEditor({ contentId }) {
                         if (updated?.slug !== undefined) setItemSlug(updated.slug);
                       }}
                     />
+                    {typeFields.length ? (
+                      <ContentFieldsPanel contentId={contentId} fields={typeFields} initial={item?.data ?? {}} />
+                    ) : null}
                   </div>
                 )}
                 {children}
@@ -179,5 +194,53 @@ export function AdminContentEditor({ contentId }) {
         />
       </div>
     </Flex>
+  );
+}
+
+/**
+ * The typed fields of a Puck-edited item, in the editor's right
+ * sidebar under the page settings, with their own Save (like the
+ * title/slug panel above them).
+ */
+function ContentFieldsPanel({ contentId, fields, initial }) {
+  const [data, setData] = useState(initial);
+  const [saving, setSaving] = useState(false);
+  const [dirty, setDirty] = useState(false);
+  const save = async () => {
+    setSaving(true);
+    try {
+      const res = await fetch(`/api/content-items/${contentId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ data }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Save failed");
+      setData(json.data?.data ?? data);
+      setDirty(false);
+      message.success("Fields saved");
+    } catch (e) {
+      message.error(e.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
+    <div data-testid="content-fields-panel" style={{ margin: "16px 0 8px" }}>
+      <div style={{ fontSize: 12, fontWeight: 600, textTransform: "uppercase", letterSpacing: 0.4, opacity: 0.7, marginBottom: 10 }}>
+        Fields
+      </div>
+      <ContentFieldsForm
+        fields={fields}
+        value={data}
+        onChange={(next) => {
+          setData(next);
+          setDirty(true);
+        }}
+      />
+      <Button size="small" type="primary" disabled={!dirty} loading={saving} onClick={save} style={{ marginTop: 12 }}>
+        Save fields
+      </Button>
+    </div>
   );
 }

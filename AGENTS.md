@@ -336,8 +336,8 @@ Same blocks/categories but imported without mongoose. Used in `"use client"` edi
 | Model | Fields | Purpose |
 |-------|--------|---------|
 | Page | title, slug, content, published | Standalone pages |
-| ContentType | name, slug, urlPrefix, templateContent | Content type blueprints |
-| ContentItem | title, slug, contentType, content, metadata, published | Individual content pieces |
+| ContentType | name, slug, urlPrefix, templateContent, fields, editor | Content type blueprints; `fields` = typed fields (docs/typed-fields.md) |
+| ContentItem | title, slug, contentType, content, metadata, data, refs, published | Individual content pieces; `data` = typed field values, `refs` = related item ids |
 | Global | key (header/footer), content, published | Shared elements |
 | User | email, passwordHash, name, role | Authentication |
 

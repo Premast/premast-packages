@@ -1,5 +1,22 @@
 import mongoose from "mongoose";
 import { z } from "zod";
+import { normalizeFieldDefs, FIELD_TYPES } from "@premast/site-core/services/content-fields.js";
+
+const FIELDS_SCHEMA = z
+  .array(z.record(z.any()))
+  .optional()
+  .describe(
+    "Typed fields for this type's items, replacing the current list: " +
+      "[{ name, label, type, required?, help?, private?, list?, searchable?, options? (select), " +
+      "to? (relation: the slug of the related content type), multiple? (relation/media), " +
+      "subfields? (repeater: [{ name, label, type: text|textarea|number }]) }]. " +
+      `type is one of ${FIELD_TYPES.join(", ")}.`,
+  );
+const EDITOR_SCHEMA = z
+  .enum(["blocks", "fields"])
+  .optional()
+  .describe('"blocks": items are Puck pages (default). "fields": items are data edited as a form.');
+
 import { validatePuckContent } from "../block-discovery.js";
 
 function requireAuth(session) {
@@ -87,10 +104,19 @@ export function registerContentTypeTools(server, getBlocks) {
         .optional()
         .describe("Template Puck content array — the default layout for items of this type"),
       published: z.boolean().optional().describe("Publish immediately (default: false)"),
+      fields: FIELDS_SCHEMA,
+      editor: EDITOR_SCHEMA,
     },
-    async ({ name, slug, urlPrefix, description, templateContent, published }) => {
+    async ({ name, slug, urlPrefix, description, templateContent, published, fields, editor }) => {
       requireAuth(server._mcpSession);
       const ContentType = mongoose.models.ContentType;
+
+      let fieldDefs = [];
+      try {
+        fieldDefs = normalizeFieldDefs(fields);
+      } catch (err) {
+        return { content: [{ type: "text", text: `Error: ${err.message}` }], isError: true };
+      }
 
       // Validate template content
       if (templateContent && templateContent.length > 0) {
@@ -127,6 +153,8 @@ export function registerContentTypeTools(server, getBlocks) {
           description: description || "",
           templateContent: puckData ? JSON.stringify(puckData) : "",
           published: Boolean(published),
+          fields: fieldDefs,
+          editor: editor ?? "blocks",
         });
         return {
           content: [
@@ -149,7 +177,7 @@ export function registerContentTypeTools(server, getBlocks) {
 
   server.tool(
     "update_content_type",
-    "Update a content type's name, description, urlPrefix, or template content",
+    "Update a content type's name, description, urlPrefix, template content, typed fields or editor",
     {
       id: z.string().describe("Content type ID"),
       name: z.string().optional().describe("New name"),
@@ -166,8 +194,10 @@ export function registerContentTypeTools(server, getBlocks) {
         .optional()
         .describe("New template Puck content array"),
       published: z.boolean().optional().describe("Set published status"),
+      fields: FIELDS_SCHEMA,
+      editor: EDITOR_SCHEMA,
     },
-    async ({ id, name, slug, urlPrefix, description, templateContent, published }) => {
+    async ({ id, name, slug, urlPrefix, description, templateContent, published, fields, editor }) => {
       requireAuth(server._mcpSession);
       const ContentType = mongoose.models.ContentType;
 
@@ -197,6 +227,14 @@ export function registerContentTypeTools(server, getBlocks) {
       if (urlPrefix !== undefined) update.urlPrefix = urlPrefix;
       if (description !== undefined) update.description = description;
       if (published !== undefined) update.published = published;
+      if (editor !== undefined) update.editor = editor;
+      if (fields !== undefined) {
+        try {
+          update.fields = normalizeFieldDefs(fields);
+        } catch (err) {
+          return { content: [{ type: "text", text: `Error: ${err.message}` }], isError: true };
+        }
+      }
       if (templateContent !== undefined) {
         const puckData = {
           content: templateContent.map((block) => ({
