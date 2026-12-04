@@ -56,7 +56,7 @@ function buildMenuItems(sidebarItems, userRole, contentTypes) {
       });
 }
 
-export function AdminSidebar({ sidebarItems = [], title = "CMS", session, backHref, backLabel = "Back to CMS" }) {
+export function AdminSidebar({ sidebarItems = [], title = "CMS", session, backHref, backLabel = "Back to CMS", mode = "dark" }) {
    const pathname = usePathname();
    const searchParams = useSearchParams();
    const router = useRouter();
@@ -93,7 +93,7 @@ export function AdminSidebar({ sidebarItems = [], title = "CMS", session, backHr
       <Sider
          breakpoint="lg"
          collapsedWidth={64}
-         theme="dark"
+         theme={mode}
          width={232}
          style={{
             fontFamily: token.fontFamily,
@@ -141,7 +141,7 @@ export function AdminSidebar({ sidebarItems = [], title = "CMS", session, backHr
             </div>
          )}
          <Menu
-            theme="dark"
+            theme={mode}
             mode="inline"
             selectedKeys={[selectedKey]}
             defaultOpenKeys={["content-nav"]}

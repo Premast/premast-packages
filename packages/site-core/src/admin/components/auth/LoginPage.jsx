@@ -6,7 +6,15 @@ import { useState } from "react";
 
 const { Title, Text } = Typography;
 
-export function LoginPage() {
+// The sign-in screens sit outside the admin layout, so they take the
+// admin mode as a prop: <LoginPage mode="light" /> (default "dark").
+const AUTH_COLORS = {
+  dark: { page: "#0a0a0a", card: "#141414", border: "#2a2a2a", title: "#e0e0e0" },
+  light: { page: "#f6f6f7", card: "#ffffff", border: "rgba(9, 9, 11, 0.1)", title: "#18181b" },
+};
+
+export function LoginPage({ mode = "dark" } = {}) {
+  const c = AUTH_COLORS[mode] ?? AUTH_COLORS.dark;
   const router = useRouter();
   const searchParams = useSearchParams();
   const callbackUrl = searchParams.get("callbackUrl") || "/admin";
@@ -34,18 +42,18 @@ export function LoginPage() {
     <Flex
       align="center"
       justify="center"
-      style={{ minHeight: "100vh", background: "#0a0a0a" }}
+      style={{ minHeight: "100vh", background: c.page }}
     >
       <Card
         style={{
           width: 380,
-          background: "#141414",
-          border: "1px solid #2a2a2a",
+          background: c.card,
+          border: `1px solid ${c.border}`,
         }}
       >
         <Flex vertical gap={24}>
           <div>
-            <Title level={4} style={{ margin: 0, color: "#e0e0e0" }}>
+            <Title level={4} style={{ margin: 0, color: c.title }}>
               Admin Login
             </Title>
             <Text type="secondary">Sign in to access the dashboard</Text>

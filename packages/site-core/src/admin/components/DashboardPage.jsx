@@ -31,7 +31,7 @@ function SeoScoreRing({ score, size = 20 }) {
     <Flex align="center" gap={6}>
       <span style={{ fontSize: 12, fontWeight: 600, color }}>{score}</span>
       <svg width={size} height={size} style={{ flexShrink: 0 }}>
-        <circle cx={size/2} cy={size/2} r={r} fill="none" stroke="#353535" strokeWidth={2.5} />
+        <circle cx={size/2} cy={size/2} r={r} fill="none" stroke="var(--ant-color-fill-secondary)" strokeWidth={2.5} />
         <circle
           cx={size/2} cy={size/2} r={r}
           fill="none" stroke={color} strokeWidth={2.5}
@@ -393,7 +393,7 @@ export function DashboardPage() {
                           borderRadius: 4,
                           background: page.published
                             ? "rgba(82,196,26,0.12)"
-                            : "rgba(255,255,255,0.06)",
+                            : token.colorFillTertiary,
                           color: page.published ? "#52c41a" : token.colorTextSecondary,
                         }}
                       >
