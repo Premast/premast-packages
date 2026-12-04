@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { revalidateAfterPageSave } from "../../services/revalidate.js";
 import * as contentSave from "../../services/content-save.js";
 
 export async function listPages(request, _params, { connectDB, session }) {
@@ -104,5 +105,6 @@ export async function deletePage(_request, params, { connectDB }) {
   const { Page } = (await import("../../db/models/Page.js"));
   const deleted = await Page.findByIdAndDelete(params.id).lean();
   if (!deleted) return Response.json({ error: "not found" }, { status: 404 });
+  await revalidateAfterPageSave({ page: deleted });
   return Response.json({ data: deleted });
 }

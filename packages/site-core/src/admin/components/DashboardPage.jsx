@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Button, Flex, Spin, theme } from "antd";
+import { Button, Flex, Spin, message, theme } from "antd";
 import {
   CheckOutlined,
   CloseOutlined,
@@ -14,6 +14,7 @@ import {
   SearchOutlined,
   SettingOutlined,
   UserAddOutlined,
+  SyncOutlined,
 } from "@ant-design/icons";
 import { useRouter } from "next/navigation";
 
@@ -220,6 +221,7 @@ export function DashboardPage() {
         }}
       >
         <span style={{ fontSize: 14, fontWeight: 500 }}>Dashboard</span>
+        <RefreshSiteButton />
       </Flex>
 
       {/* Content */}
@@ -441,5 +443,38 @@ export function DashboardPage() {
         </Flex>
       </div>
     </div>
+  );
+}
+
+/**
+ * Saves already refresh the pages they touch. This refreshes every
+ * cached page at once — after an import, or when something looks stale.
+ */
+function RefreshSiteButton() {
+  const [busy, setBusy] = useState(false);
+  return (
+    <Button
+      size="small"
+      icon={<SyncOutlined />}
+      loading={busy}
+      onClick={async () => {
+        setBusy(true);
+        try {
+          const res = await fetch("/api/revalidate", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ all: true }),
+          });
+          if (!res.ok) throw new Error((await res.json()).error || "Refresh failed");
+          message.success("The live site is refreshing");
+        } catch (e) {
+          message.error(e.message);
+        } finally {
+          setBusy(false);
+        }
+      }}
+    >
+      Refresh live site
+    </Button>
   );
 }
