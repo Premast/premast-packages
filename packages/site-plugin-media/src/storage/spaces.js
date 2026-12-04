@@ -1,4 +1,4 @@
-import { S3Client, DeleteObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
+import { S3Client, DeleteObjectCommand, GetObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
 /**
@@ -84,25 +84,54 @@ export function publicUrlFor(cfg, key) {
  * Presign a direct PUT so the browser uploads straight to Spaces.
  * Returns the key (where the object will live), the URL to PUT to,
  * and the final public URL to store in MediaFile.
+ *
+ * `isPrivate`: the object is stored without public-read (under
+ * "<prefix>/private/") and gets no public URL; it is only handed out
+ * through short-lived signed links (presignDownload).
  */
-export async function presignUpload({ filename, contentType, overrides }) {
+export async function presignUpload({ filename, contentType, isPrivate = false, overrides }) {
   const cfg = readStorageConfig(overrides);
   const client = getClient(cfg);
   const safeName = sanitizeFilename(filename);
-  const key = joinKey(cfg.prefix, `${Date.now()}-${randomId()}-${safeName}`);
+  const key = joinKey(cfg.prefix, `${isPrivate ? "private/" : ""}${Date.now()}-${randomId()}-${safeName}`);
 
   const command = new PutObjectCommand({
     Bucket: cfg.bucket,
     Key: key,
     ContentType: contentType || "application/octet-stream",
-    ACL: "public-read",
+    ACL: isPrivate ? "private" : "public-read",
   });
   const uploadUrl = await getSignedUrl(client, command, { expiresIn: 60 * 5 });
   return {
     key,
     uploadUrl,
-    publicUrl: publicUrlFor(cfg, key),
+    publicUrl: isPrivate ? null : publicUrlFor(cfg, key),
+    acl: isPrivate ? "private" : "public-read",
   };
+}
+
+/**
+ * A short-lived signed GET link to a (private) object, which the
+ * browser downloads as `filename`.
+ */
+export async function presignDownload({ key, filename, expiresIn = 300, overrides }) {
+  const cfg = readStorageConfig(overrides);
+  const client = getClient(cfg);
+  const command = new GetObjectCommand({
+    Bucket: cfg.bucket,
+    Key: key,
+    ...(filename
+      ? { ResponseContentDisposition: `attachment; filename="${String(filename).replace(/["\\\r\n]/g, "")}"` }
+      : {}),
+  });
+  return getSignedUrl(client, command, { expiresIn: Math.min(Math.max(expiresIn, 30), 3600) });
+}
+
+/** True when the key lives under this site's prefix (shared buckets). */
+export function isOwnKey(key, overrides) {
+  const prefix = String(overrides?.prefix ?? process.env.DO_SPACES_PREFIX ?? "").replace(/^\/+|\/+$/g, "");
+  if (typeof key !== "string" || !key || key.includes("..")) return false;
+  return prefix ? key.startsWith(`${prefix}/`) : true;
 }
 
 export async function deleteObject({ key, overrides }) {

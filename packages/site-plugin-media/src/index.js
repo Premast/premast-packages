@@ -1,4 +1,5 @@
 import { MediaPickerField } from "./fields/MediaPickerField.jsx";
+import { PrivateFileField } from "./fields/PrivateFileField.jsx";
 import { MediaAdminPage } from "./admin/MediaAdminPage.jsx";
 
 /**
@@ -10,6 +11,9 @@ import { MediaAdminPage } from "./admin/MediaAdminPage.jsx";
  *     plain URL text inputs. Stores the public URL string — same
  *     value shape as `{ type: "text" }`, so switching a field over
  *     doesn't break existing published pages.
+ *   - `{ type: "file" }` field type: a private upload (no public link)
+ *     for typed content fields, handed out by signed links
+ *     (GET /api/media/signed-url — editors, or the site's read key).
  *
  * Storage is S3-compatible (defaults to DigitalOcean Spaces). See
  * ./storage/spaces.js for the required DO_SPACES_* env vars.
@@ -21,6 +25,9 @@ export function mediaPlugin(_options = {}) {
 
     fieldTypes: {
       media: MediaPickerField,
+      // Stored private file ({ key, filename, size, mime }) for typed
+      // content fields of type "file".
+      file: PrivateFileField,
     },
 
     adminPages: [
