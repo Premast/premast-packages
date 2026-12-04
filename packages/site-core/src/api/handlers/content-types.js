@@ -1,4 +1,7 @@
 import mongoose from "mongoose";
+import { normalizeFieldDefs } from "../../services/content-fields.js";
+
+const EDITORS = ["blocks", "fields"];
 
 export async function listContentTypes(request, _params, { connectDB }) {
   await connectDB();
@@ -20,6 +23,9 @@ export async function createContentType(request, _params, { connectDB }) {
   if (!name || !slug || !urlPrefix) {
     return Response.json({ error: "name, slug, and urlPrefix are required" }, { status: 400 });
   }
+  if (body.editor !== undefined && !EDITORS.includes(body.editor)) {
+    return Response.json({ error: `editor must be one of ${EDITORS.join(", ")}` }, { status: 400 });
+  }
   try {
     const doc = await ContentType.create({
       name,
@@ -28,6 +34,8 @@ export async function createContentType(request, _params, { connectDB }) {
       templateContent: templateContent ?? "",
       description: description ?? "",
       published: Boolean(body.published),
+      fields: normalizeFieldDefs(body.fields),
+      editor: body.editor ?? "blocks",
     });
     return Response.json({ data: doc }, { status: 201 });
   } catch (err) {
@@ -56,7 +64,7 @@ export async function patchContentType(request, params, { connectDB }) {
   await connectDB();
   const { ContentType } = (await import("../../db/models/ContentType.js"));
   const body = await request.json();
-  const allowed = ["name", "slug", "urlPrefix", "templateContent", "description", "published"];
+  const allowed = ["name", "slug", "urlPrefix", "templateContent", "description", "published", "fields", "editor"];
   const update = {};
   for (const key of allowed) {
     if (key in body) {
@@ -64,6 +72,13 @@ export async function patchContentType(request, params, { connectDB }) {
         update.slug = body.slug.trim().toLowerCase();
       } else if (key === "published") {
         update.published = Boolean(body.published);
+      } else if (key === "fields") {
+        update.fields = normalizeFieldDefs(body.fields);
+      } else if (key === "editor") {
+        if (!EDITORS.includes(body.editor)) {
+          return Response.json({ error: `editor must be one of ${EDITORS.join(", ")}` }, { status: 400 });
+        }
+        update.editor = body.editor;
       } else {
         update[key] = body[key];
       }

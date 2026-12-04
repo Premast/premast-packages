@@ -18,6 +18,7 @@ import {
 } from "antd";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
+import { ContentTypeFieldsModal } from "./ContentTypeFieldsModal.jsx";
 
 const { Title, Text } = Typography;
 
@@ -28,6 +29,7 @@ export function AdminTemplatesView() {
   const [modalOpen, setModalOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [form] = Form.useForm();
+  const [fieldsFor, setFieldsFor] = useState(null);
 
   const fetchTypes = useCallback(async () => {
     setLoading(true);
@@ -139,6 +141,17 @@ export function AdminTemplatesView() {
       render: (v) => <Text code>{v}</Text>,
     },
     {
+      title: "Fields",
+      key: "fields",
+      width: 150,
+      render: (_, record) => (
+        <Flex gap={6} align="center">
+          <Text>{record.fields?.length || 0}</Text>
+          {record.editor === "fields" ? <Tag>Form</Tag> : null}
+        </Flex>
+      ),
+    },
+    {
       title: "Published",
       dataIndex: "published",
       key: "published",
@@ -163,9 +176,12 @@ export function AdminTemplatesView() {
     {
       title: "Actions",
       key: "actions",
-      width: 160,
+      width: 200,
       render: (_, record) => (
         <Flex gap={4} onClick={(e) => e.stopPropagation()}>
+          <Button type="link" size="small" onClick={() => setFieldsFor(record)}>
+            Fields
+          </Button>
           <Button type="link" size="small" onClick={() => openEdit(record._id)}>
             Edit
           </Button>
@@ -229,6 +245,14 @@ export function AdminTemplatesView() {
         )}
       </Spin>
       </div>
+
+      <ContentTypeFieldsModal
+        type={fieldsFor}
+        contentTypes={types}
+        open={Boolean(fieldsFor)}
+        onClose={() => setFieldsFor(null)}
+        onSaved={() => fetchTypes()}
+      />
 
       <Modal
         title="New template"

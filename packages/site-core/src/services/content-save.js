@@ -1,4 +1,54 @@
 import { runBeforePageSave, runBeforeContentItemSave } from "./hooks.js";
+import { validateItemData, collectRefs, ContentFieldError } from "./content-fields.js";
+
+/**
+ * Check `data` against the content type's typed fields and fill
+ * `refs` (see content-fields.js). Runs when the save touches `data`,
+ * or publishes the item (required fields are needed to publish).
+ * Relation ids must point at items of the field's `to` type.
+ * Throws ContentFieldError (name "ValidationError" → HTTP 400).
+ */
+async function applyTypedFields(doc, { contentTypeId, oldDoc, models }) {
+  const touchesData = doc.data !== undefined;
+  const publishes = doc.published === true || (doc.published === undefined && oldDoc?.published === true);
+  if (!touchesData && !(doc.published === true && !oldDoc?.published)) return doc;
+
+  const ContentTypeModel = models?.ContentType
+    ?? (await import("../db/models/ContentType.js")).ContentType;
+  const ContentItemModel = models?.ContentItem
+    ?? (await import("../db/models/ContentItem.js")).ContentItem;
+  const ct = contentTypeId ? await ContentTypeModel.findById(contentTypeId).lean() : null;
+  const defs = ct?.fields ?? [];
+  if (!defs.length && !touchesData) return doc;
+
+  // A patch's data is merged into the stored values field by field, so
+  // an agent can change one field without resending the rest.
+  const merged = touchesData
+    ? { ...(oldDoc?.data ?? {}), ...(doc.data ?? {}) }
+    : { ...(oldDoc?.data ?? {}) };
+  // Stored values of fields the type no longer has are dropped, not refused.
+  const known = new Set(defs.map((d) => d.name));
+  for (const key of Object.keys(oldDoc?.data ?? {})) {
+    if (!known.has(key) && !(doc.data && key in doc.data)) delete merged[key];
+  }
+
+  const { data, relations } = validateItemData(defs, merged, { requireRequired: publishes });
+
+  // Relations must point at existing items of the target type.
+  const errors = [];
+  for (const { def, ids } of relations) {
+    const target = await ContentTypeModel.findOne({ slug: def.to }, { _id: 1 }).lean();
+    if (!target) {
+      errors.push(`${def.name}: content type "${def.to}" does not exist`);
+      continue;
+    }
+    const found = await ContentItemModel.countDocuments({ _id: { $in: ids }, contentType: target._id });
+    if (found !== ids.length) errors.push(`${def.name}: not every id is an item of "${def.to}"`);
+  }
+  if (errors.length) throw new ContentFieldError(errors);
+
+  return { ...doc, data, refs: collectRefs(defs, data) };
+}
 
 /**
  * The save path for Pages and ContentItems:
@@ -67,7 +117,8 @@ export async function createContentItem(data, { hooks, models } = {}) {
   const { contentType } = data;
   // Let beforeContentItemSave hooks (e.g. i18n) fill in
   // locale/translationGroupId.
-  const doc = await runBeforeContentItemSave(hooks, data, "create", contentType);
+  const hooked = await runBeforeContentItemSave(hooks, data, "create", contentType);
+  const doc = await applyTypedFields(hooked, { contentTypeId: contentType, oldDoc: null, models });
 
   const created = await ContentItem.create(doc);
   // Run afterContentItemSave hooks. The auto-redirect hook only
@@ -100,13 +151,19 @@ export async function updateContentItem(id, update, { hooks, models } = {}) {
   const oldDoc = await ContentItem.findById(id).lean();
 
   // Allow beforeContentItemSave hooks to enrich the patch (e.g. fill locale).
-  const enriched = await runBeforeContentItemSave(
+  const hooked = await runBeforeContentItemSave(
     hooks,
     update,
     "update",
     oldDoc?.contentType,
     oldDoc,
   );
+  if (!oldDoc) return null;
+  const enriched = await applyTypedFields(hooked, {
+    contentTypeId: oldDoc.contentType,
+    oldDoc,
+    models,
+  });
 
   const item = await ContentItem.findByIdAndUpdate(
     id, { $set: enriched }, { returnDocument: "after", runValidators: true },
