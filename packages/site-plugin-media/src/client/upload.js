@@ -5,14 +5,17 @@
  * Spaces, then record metadata in the CMS database.
  *
  * Returns the saved MediaFile document (including `_id` and `url`).
+ * With `{ private: true }` the file is stored without a public link
+ * (url is empty); see GET /api/media/signed-url.
  */
-export async function uploadMediaFile(file, { onProgress } = {}) {
+export async function uploadMediaFile(file, { onProgress, private: isPrivate = false } = {}) {
   const presignRes = await fetch("/api/media/presign", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       filename: file.name,
       contentType: file.type,
+      private: isPrivate,
     }),
   });
   const presign = await presignRes.json();
@@ -20,14 +23,15 @@ export async function uploadMediaFile(file, { onProgress } = {}) {
 
   await putWithProgress(presign.uploadUrl, file, onProgress);
 
-  const dims = await readImageDimensions(file).catch(() => ({}));
+  const dims = isPrivate ? {} : await readImageDimensions(file).catch(() => ({}));
 
   const recordRes = await fetch("/api/media", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       key: presign.key,
-      url: presign.publicUrl,
+      url: presign.publicUrl || "",
+      private: isPrivate,
       filename: file.name,
       mime: file.type,
       size: file.size,

@@ -11,6 +11,7 @@ import {
   Modal,
   Popconfirm,
   Row,
+  Segmented,
   Spin,
   Typography,
   Upload,
@@ -68,15 +69,19 @@ export function MediaAdminPage() {
   const [uploading, setUploading] = useState(false);
   const [search, setSearch] = useState("");
   const [preview, setPreview] = useState(null);
+  // Public files (images for pages) or private ones (downloads handed
+  // out by signed links).
+  const [scope, setScope] = useState("public");
   const reqSeq = useRef(0);
 
   const fetchItems = useCallback(async (query = "") => {
     setLoading(true);
     const seq = ++reqSeq.current;
     try {
-      const url = query
-        ? `/api/media?q=${encodeURIComponent(query)}&limit=200`
-        : `/api/media?limit=200`;
+      const params = new URLSearchParams({ limit: "200" });
+      if (query) params.set("q", query);
+      if (scope === "private") params.set("private", "1");
+      const url = `/api/media?${params}`;
       const res = await fetch(url);
       const json = await res.json();
       if (seq !== reqSeq.current) return;
@@ -87,7 +92,7 @@ export function MediaAdminPage() {
     } finally {
       if (seq === reqSeq.current) setLoading(false);
     }
-  }, []);
+  }, [scope]);
 
   useEffect(() => {
     fetchItems("");
@@ -96,8 +101,8 @@ export function MediaAdminPage() {
   const handleUpload = async (file) => {
     setUploading(true);
     try {
-      const saved = await uploadMediaFile(file);
-      message.success("Uploaded");
+      const saved = await uploadMediaFile(file, { private: scope === "private" });
+      message.success(scope === "private" ? "Uploaded (private)" : "Uploaded");
       setItems((prev) => [saved, ...prev]);
     } catch (e) {
       message.error(e.message);
@@ -120,6 +125,10 @@ export function MediaAdminPage() {
   };
 
   const handleCopyUrl = async (url) => {
+    if (!url) {
+      message.info("A private file has no public link");
+      return;
+    }
     try {
       await navigator.clipboard.writeText(url);
       message.success("URL copied");
@@ -152,7 +161,18 @@ export function MediaAdminPage() {
       </Flex>
 
       <div style={{ padding: 24 }}>
-        <Flex justify="flex-end" style={{ marginBottom: 12 }}>
+        <Flex justify="space-between" style={{ marginBottom: 12 }}>
+          <Segmented
+            value={scope}
+            onChange={(v) => {
+              setScope(v);
+              setPreview(null);
+            }}
+            options={[
+              { value: "public", label: "Public files" },
+              { value: "private", label: "Private files" },
+            ]}
+          />
           <Input
             allowClear
             placeholder="Search by filename…"

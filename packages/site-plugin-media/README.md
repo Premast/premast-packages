@@ -99,15 +99,39 @@ Two-step presigned upload — bytes never touch the Next.js server:
 
 Helper: `import { uploadMediaFile } from "@premast/site-plugin-media/editor"`.
 
+## Private files
+
+`uploadMediaFile(file, { private: true })` stores the object without
+public-read, under `<DO_SPACES_PREFIX>/private/`, with no public URL
+(`MediaFile.private = true`, `url = ""`). It is handed out only through
+short-lived signed links:
+
+```
+GET /api/media/signed-url?key=<key>&expires=300   → { url, expiresIn, filename, size }
+```
+
+for signed-in editors, or for a server holding the site's read key
+(`Authorization: Bearer <PREMAST_READ_KEY>`, see site-core's
+docs/public-read-api.md) — e.g. Premast Classic handing a template's
+zip to a signed-in user. Only keys in this site's library and folder
+are signed (30 s to 1 h).
+
+The plugin registers a `file` field type (`PrivateFileField`) for
+site-core's typed fields: upload, replace, download (signed link) and
+remove, storing `{ key, filename, size, mime }`. The media page has a
+**Private files** tab, and the image picker never lists private files.
+
 ## API routes
 
-All routes are guarded by `requireAuth({ roles: ["super_admin", "editor"] })`.
+All routes are guarded by `requireAuth({ roles: ["super_admin", "editor"] })`;
+`/api/media/signed-url` also accepts the site's read key.
 
 | Route | Method | Purpose |
 |---|---|---|
-| `/api/media/presign` | POST | Return a presigned PUT URL + public URL |
+| `/api/media/presign` | POST | Return a presigned PUT URL + public URL (`private: true` → no public URL) |
 | `/api/media` | POST | Record `MediaFile` metadata after a direct upload |
-| `/api/media` | GET | List uploads (`?limit`, `?before`, `?q=filename`) |
+| `/api/media` | GET | List uploads (`?limit`, `?before`, `?q=filename`, `?private=1` for private files) |
+| `/api/media/signed-url` | GET | Short-lived download link to a file in the library (`?key`, `?expires`) |
 | `/api/media/:id` | GET | Fetch one record |
 | `/api/media/:id` | DELETE | Delete the Spaces object + DB row |
 
@@ -120,7 +144,8 @@ removed — so the admin library never shows orphaned rows.
 ```ts
 MediaFile {
   key:        string   // object key inside the bucket
-  url:        string   // public URL clients embed in pages
+  url:        string   // public URL clients embed in pages ("" when private)
+  private:    boolean  // stored without public-read; signed links only
   filename:   string
   mime:       string
   size:       number   // bytes
