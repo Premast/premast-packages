@@ -74,5 +74,10 @@ export function withSymbolComponents(puckConfig, symbols, renderers = {}) {
     components: [...existing, ...generatedTypes],
   };
 
-  return { ...puckConfig, components, categories };
+  const augmented = { ...puckConfig, components, categories };
+  // Keep site-core's hidden custom field types (spread drops them).
+  if (puckConfig.fieldTypes) {
+    Object.defineProperty(augmented, "fieldTypes", { value: puckConfig.fieldTypes, enumerable: false });
+  }
+  return augmented;
 }

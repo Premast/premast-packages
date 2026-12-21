@@ -1,6 +1,6 @@
 "use client";
 
-import { PlusOutlined, ReloadOutlined } from "@ant-design/icons";
+import { DeleteOutlined, PlusOutlined, ReloadOutlined, SearchOutlined } from "@ant-design/icons";
 import {
   Button,
   Empty,
@@ -9,69 +9,107 @@ import {
   Input,
   Modal,
   Popconfirm,
+  Segmented,
   Select,
-  Spin,
   Switch,
   Table,
   Tag,
   Typography,
   message,
+  theme as antdTheme,
 } from "antd";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { FieldInput } from "./ContentFieldsForm.jsx";
 
-const { Title, Text } = Typography;
+const { Text } = Typography;
 
-function getSeoScore(content) {
-  try {
-    const parsed = JSON.parse(content || "{}");
-    const root = parsed?.root?.props || {};
-    const checks = [
-      Boolean(root.metaTitle),
-      Boolean(root.metaDescription),
-      Boolean(root.ogImage),
-      root.noIndex !== "true" && root.noIndex !== true,
-    ];
-    return Math.round((checks.filter(Boolean).length / checks.length) * 100);
-  } catch {
-    return 0;
-  }
-}
+const PAGE_SIZES = [25, 50, 100];
+const SORT_OPTIONS = [
+  { value: "updated", label: "Recently updated" },
+  { value: "newest", label: "Newest first" },
+  { value: "oldest", label: "Oldest first" },
+  { value: "title", label: "Title A–Z" },
+];
 
 function SeoScoreBadge({ score }) {
-  const color = score >= 80 ? "#52c41a" : score >= 50 ? "#faad14" : "#ff4d4f";
-  const size = 18;
-  const r = (size / 2) - 2;
-  const circumference = 2 * Math.PI * r;
-  const arc = (score / 100) * circumference;
+  const { token } = antdTheme.useToken();
+  const good = score >= 75;
   return (
-    <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
-      <span style={{ fontSize: 11, fontWeight: 600, color }}>{score}</span>
-      <svg width={size} height={size} style={{ flexShrink: 0 }}>
-        <circle cx={size/2} cy={size/2} r={r} fill="none" stroke="#353535" strokeWidth={2} />
-        <circle
-          cx={size/2} cy={size/2} r={r}
-          fill="none" stroke={color} strokeWidth={2}
-          strokeDasharray={`${arc} ${circumference}`}
-          strokeLinecap="round"
-          transform={`rotate(-90 ${size/2} ${size/2})`}
-        />
-      </svg>
+    <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 13, whiteSpace: "nowrap", color: good ? undefined : token.colorWarningText }}>
+      <span style={{ width: 7, height: 7, borderRadius: 7, background: good ? token.colorSuccess : token.colorWarning }} />
+      {good ? "Good" : "Needs work"}
     </span>
   );
 }
 
+function firstMedia(item, fields) {
+  const def = fields.find((f) => f.type === "media");
+  if (!def) return null;
+  const v = item.data?.[def.name];
+  return Array.isArray(v) ? v[0] : v || null;
+}
+
+function formatValue(def, v, titles) {
+  if (v === undefined || v === null || v === "") return "—";
+  switch (def.type) {
+    case "relation": {
+      const ids = Array.isArray(v) ? v : [v];
+      return ids.map((id) => titles[String(id)] || "…").join(", ");
+    }
+    case "boolean":
+      return v ? "Yes" : "No";
+    case "date":
+      return new Date(v).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+    case "select":
+      return def.options?.find((o) => o.value === v)?.label ?? v;
+    case "list":
+    case "repeater":
+    case "media":
+      return Array.isArray(v) ? `${v.length}` : "1";
+    case "file":
+      return v?.filename || "File";
+    default:
+      return String(v);
+  }
+}
+
+/**
+ * Content list. For one content type it pages through the items on the
+ * server (so a collection of thousands stays quick), with search,
+ * Live/Draft tabs, a filter by related item (e.g. a category) and the
+ * type's `list` fields as columns.
+ */
 export function AdminContentView() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const urlType = searchParams.get("type");
-  const [items, setItems] = useState([]);
+  const { token } = antdTheme.useToken();
+
   const [contentTypes, setContentTypes] = useState([]);
   const [filterType, setFilterType] = useState(urlType);
+  const [items, setItems] = useState([]);
+  const [total, setTotal] = useState(0);
+  const [counts, setCounts] = useState({ all: 0, published: 0, draft: 0 });
   const [loading, setLoading] = useState(true);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(50);
+  const [status, setStatus] = useState("all");
+  const [sort, setSort] = useState("updated");
+  const [qInput, setQInput] = useState("");
+  const [q, setQ] = useState("");
+  const [ref, setRef] = useState(null);
+  const [titles, setTitles] = useState({});
   const [modalOpen, setModalOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [form] = Form.useForm();
+  const qTimer = useRef(null);
+
+  const type = useMemo(() => contentTypes.find((t) => t._id === filterType) || null, [contentTypes, filterType]);
+  const fields = type?.fields ?? [];
+  const relationFilter = fields.find((f) => f.type === "relation");
+  const listFields = fields.filter((f) => f.list);
+  const hasMedia = fields.some((f) => f.type === "media");
 
   const fetchContentTypes = useCallback(async () => {
     try {
@@ -84,23 +122,59 @@ export function AdminContentView() {
   const fetchItems = useCallback(async () => {
     setLoading(true);
     try {
-      const params = new URLSearchParams();
+      const params = new URLSearchParams({ page: String(page), limit: String(pageSize), sort });
       if (filterType) params.set("contentType", filterType);
+      if (status === "published") params.set("published", "true");
+      if (status === "draft") params.set("published", "false");
+      if (q) params.set("q", q);
+      if (ref) params.set("ref", ref);
       const res = await fetch(`/api/content-items?${params}`);
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "Failed to load content");
       setItems(json.data ?? []);
+      setTotal(json.total ?? 0);
+      setCounts(json.counts ?? { all: 0, published: 0, draft: 0 });
     } catch (e) {
       message.error(e.message);
       setItems([]);
+      setTotal(0);
     } finally {
       setLoading(false);
     }
-  }, [filterType]);
+  }, [filterType, page, pageSize, sort, status, q, ref]);
 
-  useEffect(() => { setFilterType(urlType); }, [urlType]);
+  useEffect(() => {
+    setFilterType(urlType);
+    setPage(1);
+    setRef(null);
+    setQ("");
+    setQInput("");
+    setStatus("all");
+  }, [urlType]);
   useEffect(() => { fetchContentTypes(); }, [fetchContentTypes]);
   useEffect(() => { fetchItems(); }, [fetchItems]);
+
+  // Titles of the related items shown on this page, in one request.
+  useEffect(() => {
+    const ids = new Set();
+    for (const def of listFields.filter((f) => f.type === "relation")) {
+      for (const it of items) {
+        const v = it.data?.[def.name];
+        for (const id of Array.isArray(v) ? v : v ? [v] : []) if (!titles[String(id)]) ids.add(String(id));
+      }
+    }
+    if (!ids.size) return;
+    let active = true;
+    fetch(`/api/content-items?${new URLSearchParams({ ids: [...ids].slice(0, 200).join(","), limit: "200" })}`)
+      .then((r) => r.json())
+      .then((j) => {
+        if (!active) return;
+        setTitles((t) => ({ ...t, ...Object.fromEntries((j.data || []).map((x) => [String(x._id), x.title])) }));
+      })
+      .catch(() => {});
+    return () => { active = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [items]);
 
   const openCreate = () => {
     form.resetFields();
@@ -149,7 +223,7 @@ export function AdminContentView() {
 
       const selectedType = contentTypes.find((t) => t._id === values.contentType);
       let initialContent = "";
-      if (selectedType?.templateContent) {
+      if (selectedType?.editor !== "fields" && selectedType?.templateContent) {
         try {
           const tpl = JSON.parse(selectedType.templateContent);
           const locked = {
@@ -182,6 +256,11 @@ export function AdminContentView() {
       if (!res.ok) throw new Error(json.error || "Save failed");
       message.success("Content created");
       setModalOpen(false);
+      // A fields item is filled in on its own page.
+      if (selectedType?.editor === "fields" && json.data?._id) {
+        router.push(`/admin/content/${json.data._id}`);
+        return;
+      }
       fetchItems();
     } catch (e) {
       if (e?.errorFields) return;
@@ -192,62 +271,98 @@ export function AdminContentView() {
   };
 
   const columns = [
-    { title: "Title", dataIndex: "title", key: "title", ellipsis: true },
     {
-      title: "Type",
-      dataIndex: ["contentType", "name"],
-      key: "type",
-      width: 140,
-      render: (v) => <Tag>{v || "—"}</Tag>,
+      title: type ? type.name.replace(/s$/, "") || "Title" : "Title",
+      key: "title",
+      ellipsis: true,
+      render: (_, record) => {
+        const prefix = record.contentType?.urlPrefix ?? "";
+        const thumb = hasMedia ? firstMedia(record, fields) : null;
+        return (
+          <Flex align="center" gap={12} style={{ minWidth: 0 }}>
+            {hasMedia ? (
+              <div
+                style={{
+                  width: 64,
+                  height: 40,
+                  borderRadius: 6,
+                  overflow: "hidden",
+                  flexShrink: 0,
+                  background: token.colorFillTertiary,
+                  border: `1px solid ${token.colorBorderSecondary}`,
+                }}
+              >
+                {thumb ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={thumb} alt="" loading="lazy" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                ) : null}
+              </div>
+            ) : null}
+            <Flex vertical style={{ minWidth: 0 }}>
+              <Text ellipsis style={{ fontWeight: 500 }}>{record.title}</Text>
+              <Text type="secondary" ellipsis style={{ fontSize: 12 }}>{prefix}/{record.slug}</Text>
+            </Flex>
+          </Flex>
+        );
+      },
+    },
+    ...(type
+      ? []
+      : [{
+          title: "Type",
+          dataIndex: ["contentType", "name"],
+          key: "type",
+          width: 140,
+          render: (v) => <Tag>{v || "—"}</Tag>,
+        }]),
+    ...listFields.map((def) => ({
+      title: def.label,
+      key: `f:${def.name}`,
+      width: def.type === "number" ? 90 : 180,
+      align: def.type === "number" ? "right" : undefined,
+      ellipsis: true,
+      render: (_, record) => (
+        <Text type={def.type === "relation" ? "secondary" : undefined}>{formatValue(def, record.data?.[def.name], titles)}</Text>
+      ),
+    })),
+    {
+      title: "SEO",
+      key: "seo",
+      width: 120,
+      render: (_, record) => <SeoScoreBadge score={record.seoScore ?? 0} />,
     },
     {
-      title: "Slug",
-      dataIndex: "slug",
-      key: "slug",
-      width: 160,
-      ellipsis: true,
-      render: (slug, record) => {
-        const prefix = record.contentType?.urlPrefix ?? "";
-        return <Text code>{prefix}/{slug}</Text>;
+      title: sort === "newest" || sort === "oldest" ? "Added" : "Updated",
+      key: "date",
+      width: 130,
+      render: (_, record) => {
+        const d = sort === "newest" || sort === "oldest" ? record.createdAt : record.updatedAt;
+        return d ? new Date(d).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "—";
       },
     },
     {
-      title: "Published",
+      title: "Live",
       dataIndex: "published",
       key: "published",
-      width: 110,
+      width: 70,
       render: (v, record) => (
         <div onClick={(e) => e.stopPropagation()}>
           <Switch
             size="small"
             checked={v}
+            aria-label={v ? "Live" : "Draft"}
             onChange={(checked) => handleTogglePublished(record._id, checked)}
           />
         </div>
       ),
     },
     {
-      title: "SEO",
-      key: "seo",
-      width: 70,
-      render: (_, record) => <SeoScoreBadge score={getSeoScore(record.content)} />,
-    },
-    {
-      title: "Updated",
-      dataIndex: "updatedAt",
-      key: "updatedAt",
-      width: 180,
-      render: (d) => (d ? new Date(d).toLocaleString() : "—"),
-    },
-    {
-      title: "Actions",
+      // A row opens its editor; deleting is a quiet icon, not a red word on every row.
+      title: "",
       key: "actions",
-      width: 160,
+      width: 48,
       render: (_, record) => (
-        <Flex gap={4} onClick={(e) => e.stopPropagation()}>
-          <Button type="link" size="small" onClick={() => openEdit(record._id)}>
-            Edit
-          </Button>
+        <div onClick={(e) => e.stopPropagation()}>
           <Popconfirm
             title="Delete this content?"
             description="This cannot be undone."
@@ -255,14 +370,18 @@ export function AdminContentView() {
             okText="Delete"
             okButtonProps={{ danger: true }}
           >
-            <Button type="link" size="small" danger>
-              Delete
-            </Button>
+            <Button type="text" size="small" icon={<DeleteOutlined />} aria-label={`Delete ${record.title}`} />
           </Popconfirm>
-        </Flex>
+        </div>
       ),
     },
   ];
+
+  const tabLabel = (label, n) => (
+    <span>
+      {label} <span style={{ opacity: 0.55, marginLeft: 4 }}>{n.toLocaleString()}</span>
+    </span>
+  );
 
   return (
     <div>
@@ -272,15 +391,13 @@ export function AdminContentView() {
         style={{
           height: 56,
           padding: "0 24px",
-          borderBottom: "1px solid var(--ant-color-border-secondary, rgba(255,255,255,0.06))",
-          background: "var(--ant-color-bg-container, #141414)",
+          borderBottom: `1px solid ${token.colorBorderSecondary}`,
+          background: token.colorBgContainer,
           flexShrink: 0,
         }}
       >
         <span style={{ fontSize: 14, fontWeight: 500 }}>
-          {filterType
-            ? contentTypes.find((t) => t._id === filterType)?.name ?? "Content"
-            : "All Content"}
+          {type ? type.name : "All Content"}
         </span>
         <Flex gap={8} align="center">
           <Select
@@ -289,7 +406,6 @@ export function AdminContentView() {
             allowClear
             value={filterType}
             onChange={(val) => {
-              setFilterType(val ?? null);
               if (val) {
                 router.replace(`/admin/content?type=${val}`, { scroll: false });
               } else {
@@ -309,15 +425,79 @@ export function AdminContentView() {
       </Flex>
 
       <div style={{ padding: 24 }}>
-      <Spin spinning={loading}>
+        {type?.description ? (
+          <Text type="secondary" style={{ display: "block", marginBottom: 14 }}>{type.description}</Text>
+        ) : null}
+        <Flex align="center" justify="space-between" gap={12} wrap style={{ marginBottom: 14 }}>
+          <Flex align="center" gap={10} wrap>
+            <Segmented
+              value={status}
+              onChange={(v) => { setStatus(v); setPage(1); }}
+              options={[
+                { value: "all", label: tabLabel("All", counts.all) },
+                { value: "published", label: tabLabel("Live", counts.published) },
+                { value: "draft", label: tabLabel("Drafts", counts.draft) },
+              ]}
+            />
+            {relationFilter ? (
+              <div style={{ width: 220 }}>
+                <FieldInput
+                  def={{
+                    ...relationFilter,
+                    multiple: false,
+                    label: `Filter by ${relationFilter.label}`,
+                    placeholder: `Any ${relationFilter.label.toLowerCase()}`,
+                  }}
+                  value={ref || ""}
+                  onChange={(v) => { setRef(v || null); setPage(1); }}
+                />
+              </div>
+            ) : null}
+          </Flex>
+          <Flex align="center" gap={10}>
+            <Input
+              allowClear
+              prefix={<SearchOutlined />}
+              placeholder={type ? `Search ${counts.all.toLocaleString()} ${type.name.toLowerCase()}` : "Search"}
+              aria-label="Search"
+              value={qInput}
+              onChange={(e) => {
+                const v = e.target.value;
+                setQInput(v);
+                clearTimeout(qTimer.current);
+                qTimer.current = setTimeout(() => { setQ(v.trim()); setPage(1); }, 300);
+              }}
+              style={{ width: 260 }}
+            />
+            <Select
+              aria-label="Sort"
+              value={sort}
+              onChange={(v) => { setSort(v); setPage(1); }}
+              options={SORT_OPTIONS}
+              style={{ width: 170 }}
+            />
+          </Flex>
+        </Flex>
+
         {items.length === 0 && !loading ? (
-          <Empty description="No content yet" style={{ padding: "48px 0" }} />
+          <Empty description={q || ref || status !== "all" ? "Nothing matches" : "No content yet"} style={{ padding: "48px 0" }} />
         ) : (
           <Table
             rowKey="_id"
             columns={columns}
             dataSource={items}
-            pagination={{ pageSize: 10, showSizeChanger: true }}
+            loading={loading}
+            pagination={{
+              current: page,
+              pageSize,
+              total,
+              showSizeChanger: true,
+              pageSizeOptions: PAGE_SIZES,
+              showTotal: (t, [a, b]) => `${a}–${b} of ${t.toLocaleString()}`,
+              onChange: (p, s) => {
+                if (s !== pageSize) { setPageSize(s); setPage(1); } else setPage(p);
+              },
+            }}
             scroll={{ x: 800 }}
             onRow={(record) => ({
               onClick: () => openEdit(record._id),
@@ -325,7 +505,6 @@ export function AdminContentView() {
             })}
           />
         )}
-      </Spin>
       </div>
 
       <Modal

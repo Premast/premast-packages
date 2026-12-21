@@ -17,6 +17,11 @@ const contentItemSchema = new mongoose.Schema(
     },
     content: { type: String, default: "" },
     metadata: { type: mongoose.Schema.Types.Mixed, default: {} },
+    // Values of the content type's typed fields, checked on save.
+    data: { type: mongoose.Schema.Types.Mixed, default: {} },
+    // Every item id this item's relation fields point to, kept in step
+    // with `data` on save, so "items in category X" is one indexed query.
+    refs: { type: [mongoose.Schema.Types.ObjectId], default: [], index: true },
     published: { type: Boolean, default: false },
 
     // i18n fields — populated by @premast/site-plugin-i18n via the
@@ -32,6 +37,8 @@ const contentItemSchema = new mongoose.Schema(
 // On single-locale sites where locale is null the index still enforces a
 // single null entry per (contentType, slug), preserving pre-i18n behavior.
 contentItemSchema.index({ contentType: 1, slug: 1, locale: 1 }, { unique: true });
+// The admin list and the read API page through one type's items.
+contentItemSchema.index({ contentType: 1, published: 1, updatedAt: -1 });
 
 export const ContentItem =
   mongoose.models.ContentItem ?? mongoose.model("ContentItem", contentItemSchema);
