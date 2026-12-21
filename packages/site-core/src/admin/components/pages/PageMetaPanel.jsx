@@ -159,8 +159,8 @@ export function PageMetaPanel({
     <div style={{ marginBottom: 20 }}>
       <div
         style={{
-          background: "rgba(94, 106, 210, 0.08)",
-          border: "1px solid rgba(94, 106, 210, 0.35)",
+          background: "var(--pm-admin-identity-bg, rgba(94, 106, 210, 0.08))",
+          border: "1px solid var(--pm-admin-identity-border, rgba(94, 106, 210, 0.35))",
           borderRadius: 10,
           padding: 18,
           display: "flex",
