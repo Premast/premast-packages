@@ -4,7 +4,7 @@ import { CustomBlock } from "./blocks/CustomBlock.jsx";
 export function mcpPlugin(options = {}) {
   return {
     name: "mcp",
-    version: "1.12.0",
+    version: "1.12.1",
 
     blocks: {
       CustomBlock,
