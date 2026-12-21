@@ -1,5 +1,6 @@
 import mongoose from "mongoose";
 import * as contentSave from "../../services/content-save.js";
+import { revalidateAfterContentItemSave } from "../../services/revalidate.js";
 
 const SORTS = {
   updated: { updatedAt: -1, _id: -1 },
@@ -231,5 +232,8 @@ export async function deleteContentItem(_request, params, { connectDB }) {
   const { ContentItem } = (await import("../../db/models/ContentItem.js"));
   const deleted = await ContentItem.findByIdAndDelete(params.id).lean();
   if (!deleted) return Response.json({ error: "not found" }, { status: 404 });
+  const { ContentType } = (await import("../../db/models/ContentType.js"));
+  const contentType = await ContentType.findById(deleted.contentType).lean();
+  await revalidateAfterContentItemSave({ contentItem: deleted, contentType });
   return Response.json({ data: deleted });
 }

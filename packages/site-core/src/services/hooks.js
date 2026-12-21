@@ -2,6 +2,11 @@ import {
   autoRedirectAfterPageSave,
   autoRedirectAfterContentItemSave,
 } from "./auto-redirect.js";
+import {
+  revalidateAfterPageSave,
+  revalidateAfterContentItemSave,
+  revalidateAfterGlobalSave,
+} from "./revalidate.js";
 
 /**
  * Lifecycle hook collection and the beforeXSave runners.
@@ -39,6 +44,11 @@ export function collectHooks(plugins) {
     pluginName: "core:auto-redirect",
     fn: autoRedirectAfterContentItemSave,
   });
+  // Revalidate cached (ISR) pages and cache tags after a save, so a
+  // change shows on the live site in seconds. See revalidate.js.
+  hookMap.afterPageSave.push({ pluginName: "core:revalidate", fn: revalidateAfterPageSave });
+  hookMap.afterContentItemSave.push({ pluginName: "core:revalidate", fn: revalidateAfterContentItemSave });
+  hookMap.afterGlobalSave.push({ pluginName: "core:revalidate", fn: revalidateAfterGlobalSave });
   for (const plugin of plugins) {
     if (!plugin.hooks) continue;
     for (const [name, fn] of Object.entries(plugin.hooks)) {
