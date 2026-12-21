@@ -246,22 +246,22 @@ export function DrawerItemOverride({ children, name }) {
             gap: 6,
             padding: "12px 8px",
             borderRadius: 8,
-            border: "1px solid rgba(255,255,255,0.08)",
-            background: "rgba(255,255,255,0.03)",
+            border: "1px solid var(--pm-admin-drawer-border, rgba(255,255,255,0.08))",
+            background: "var(--pm-admin-drawer-bg, rgba(255,255,255,0.03))",
             cursor: "grab",
             fontSize: 11,
-            color: "rgba(255,255,255,0.6)",
+            color: "var(--pm-admin-drawer-text, rgba(255,255,255,0.6))",
             transition: "border-color 0.15s, background 0.15s",
             minHeight: 70,
             justifyContent: "center",
          }}
          onMouseEnter={(e) => {
-            e.currentTarget.style.borderColor = "rgba(94,106,210,0.5)";
-            e.currentTarget.style.background = "rgba(94,106,210,0.08)";
+            e.currentTarget.style.borderColor = "var(--pm-admin-drawer-hover-border, rgba(94,106,210,0.5))";
+            e.currentTarget.style.background = "var(--pm-admin-drawer-hover-bg, rgba(94,106,210,0.08))";
          }}
          onMouseLeave={(e) => {
-            e.currentTarget.style.borderColor = "rgba(255,255,255,0.08)";
-            e.currentTarget.style.background = "rgba(255,255,255,0.03)";
+            e.currentTarget.style.borderColor = "var(--pm-admin-drawer-border, rgba(255,255,255,0.08))";
+            e.currentTarget.style.background = "var(--pm-admin-drawer-bg, rgba(255,255,255,0.03))";
          }}
       >
          <svg

@@ -5,7 +5,7 @@ import { Suspense, useMemo } from "react";
 import { usePathname } from "next/navigation";
 import { AdminSidebar } from "./AdminSidebar.jsx";
 import { AdminErrorBoundary } from "./AdminErrorBoundary.jsx";
-import { defaultAdminTokens } from "../admin-theme.js";
+import { defaultAdminTokens, lightEditorCss } from "../admin-theme.js";
 import { CORE_SETTINGS_ITEMS } from "../build-settings-sidebar.js";
 import { useOptionalSession } from "../../auth/useSession.js";
 
@@ -161,14 +161,18 @@ export function AdminAppLayout({ children, sidebarItems = [], settingsSidebarIte
     [adminTokens],
   );
   const themeConfig = useMemo(() => buildThemeFromTokens(tokens), [tokens]);
+  const light = tokens.mode === "light";
+  const editorCss = useMemo(() => (light ? lightEditorCss(tokens) : null), [light, tokens]);
 
   return (
     <ConfigProvider theme={themeConfig}>
+      {/* Light mode: the page editor (Puck + the site's theme/puck.css) follows it too. */}
+      {editorCss ? <style dangerouslySetInnerHTML={{ __html: editorCss }} /> : null}
       <AdminAppLayoutInner
         sidebarItems={sidebarItems}
         settingsSidebarItems={settingsSidebarItems}
         title={title}
-        mode={tokens.mode === "light" ? "light" : "dark"}
+        mode={light ? "light" : "dark"}
       >
         {children}
       </AdminAppLayoutInner>

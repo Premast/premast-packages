@@ -57,3 +57,65 @@ export function mergeAdminTokens(overrides = {}, mode = "dark") {
   const base = mode === "light" ? { ...defaultAdminTokens, ...lightAdminTokens } : { ...defaultAdminTokens, mode: "dark" };
   return { ...base, ...overrides };
 }
+
+/**
+ * CSS for the light admin's page editor. The site's own theme files (theme/tokens.js + theme/puck.css, from the
+ * starter) paint Puck with the dark `--theme-*` variables, so in light mode the editor's panels stayed dark while
+ * Ant Design inside them went light: dark text on a dark panel (premast.com check-in, ENG-2018).
+ * Light mode sets those variables to the light tokens, gives Puck back its own light greys, and sets the few
+ * `--pm-admin-*` colours admin parts use (each falls back to its dark value, so the dark admin is unchanged).
+ */
+export function lightEditorCss(t = lightAdminTokens) {
+  const v = { ...defaultAdminTokens, ...lightAdminTokens, ...t };
+  const theme = {
+    "--theme-bg": v.bg,
+    "--theme-bg-subtle": v.bgSubtle,
+    "--theme-surface": v.surface,
+    "--theme-surface-raised": v.surfaceRaised,
+    "--theme-text": v.text,
+    "--theme-text-muted": v.textMuted,
+    "--theme-text-tertiary": v.textTertiary ?? "#a1a1aa",
+    "--theme-border": v.border,
+    "--theme-border-strong": v.borderStrong,
+    "--theme-border-dashed": v.borderStrong,
+    "--theme-accent": v.accent,
+    "--theme-accent-on-accent": v.accentOnAccent,
+    "--theme-accent-muted": v.accentMuted,
+    "--theme-grid": "rgba(9, 9, 11, 0.04)",
+    "--theme-fill": v.fill,
+    "--theme-placeholder-stripe": "rgba(9, 9, 11, 0.04)",
+    "--theme-shadow-offset": "rgba(9, 9, 11, 0.08)",
+    "--pm-admin-drawer-border": v.border,
+    "--pm-admin-drawer-bg": v.surface,
+    "--pm-admin-drawer-text": v.textMuted,
+    "--pm-admin-drawer-hover-border": v.accent,
+    "--pm-admin-drawer-hover-bg": v.accentMuted,
+    "--pm-admin-identity-bg": v.bg,
+    "--pm-admin-identity-border": v.border,
+  };
+  // Puck's own light palette (@puckeditor/core :root), which the starter's dark puck.css remaps.
+  const puck = {
+    "--puck-color-grey-01": "#181818",
+    "--puck-color-grey-02": "#292929",
+    "--puck-color-grey-03": "#404040",
+    "--puck-color-grey-04": "#5a5a5a",
+    "--puck-color-grey-05": "#767676",
+    "--puck-color-grey-06": "#949494",
+    "--puck-color-grey-07": "#ababab",
+    "--puck-color-grey-08": "#c3c3c3",
+    "--puck-color-grey-09": "#dcdcdc",
+    "--puck-color-grey-10": "#efefef",
+    "--puck-color-grey-11": "#f5f5f5",
+    "--puck-color-grey-12": "#fafafa",
+    "--puck-color-white": "#ffffff",
+    "--puck-color-black": v.text,
+  };
+  const block = (o) => Object.entries(o).map(([k, val]) => `${k}:${val}`).join(";");
+  // :root:root and html .puck-theme outrank the site's :root and .puck-theme rules, wherever they load.
+  return (
+    `:root:root{${block(theme)}}` +
+    `html .puck-theme,html .puck-theme [data-puck-entry]{${block(puck)}}` +
+    // the canvas a step darker than the page preview on it, as in Puck's own light look
+    `html .puck-theme [class*="PuckCanvas-root"]{background:${v.bg}!important}`
+  );
+}
