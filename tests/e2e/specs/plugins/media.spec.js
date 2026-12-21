@@ -208,3 +208,58 @@ test.describe("media plugin — real Spaces round-trip", () => {
     expect(res.status()).toBe(400);
   });
 });
+
+/**
+ * Private files: the "file" field's uploads. Stored without a public
+ * link, kept out of the image picker's list, and handed out only by
+ * short signed links to editors or a server holding PREMAST_READ_KEY.
+ */
+test.describe("media plugin — private files", () => {
+  const READ_KEY = process.env.PREMAST_READ_KEY;
+  const prefix = process.env.DO_SPACES_KEY ? process.env.E2E_SPACES_PREFIX || "" : "";
+
+  async function recordPrivate(adminRequest, name) {
+    const key = `${prefix}private/${Date.now()}-${name}`;
+    const res = await adminRequest.post("/api/media", {
+      data: { key, filename: name, mime: "application/zip", size: 2048, private: true },
+    });
+    expect(res.status(), await res.text()).toBe(201);
+    return (await res.json()).data;
+  }
+
+  test("a private file is recorded without a public URL", async ({ adminRequest }) => {
+    const doc = await recordPrivate(adminRequest, "deck.zip");
+    expect(doc.private).toBe(true);
+    expect(doc.url).toBe("");
+  });
+
+  test("the library lists private files apart from public ones", async ({ adminRequest }) => {
+    const doc = await recordPrivate(adminRequest, "apart.zip");
+    const publicList = await (await adminRequest.get("/api/media")).json();
+    expect(publicList.data.map((m) => m._id)).not.toContain(doc._id);
+    const privateList = await (await adminRequest.get("/api/media?private=1")).json();
+    expect(privateList.data.map((m) => m._id)).toContain(doc._id);
+  });
+
+  test("a signed link needs a sign-in or the read key", async ({ adminRequest, request }) => {
+    const doc = await recordPrivate(adminRequest, "guarded.zip");
+    const path = `/api/media/signed-url?key=${encodeURIComponent(doc.key)}`;
+    expect((await request.get(path)).status()).toBe(401);
+    // With the read key it gets past the guard: a key the library
+    // doesn't know is 404 (no storage call needed for that).
+    const unknown = await request.get(`/api/media/signed-url?key=${encodeURIComponent(`${prefix}private/nope.zip`)}`, {
+      headers: { Authorization: `Bearer ${READ_KEY}` },
+    });
+    expect(unknown.status()).toBe(404);
+  });
+
+  test("an editor gets a short signed download link", async ({ adminRequest }) => {
+    test.skip(!HAS_SPACES, "needs DO_SPACES_* credentials");
+    const doc = await recordPrivate(adminRequest, "signed.zip");
+    const res = await adminRequest.get(`/api/media/signed-url?key=${encodeURIComponent(doc.key)}&expires=60`);
+    expect(res.status()).toBe(200);
+    const body = await res.json();
+    expect(body.url).toContain("X-Amz-Signature");
+    expect(body.expiresIn).toBe(60);
+  });
+});
