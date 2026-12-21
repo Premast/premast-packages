@@ -16,4 +16,4 @@ export { SetupPage } from "./components/auth/SetupPage.jsx";
 export { resolveAdminPage } from "./resolve-page.js";
 
 // Theme
-export { defaultAdminTokens, mergeAdminTokens } from "./admin-theme.js";
+export { defaultAdminTokens, lightAdminTokens, mergeAdminTokens } from "./admin-theme.js";

@@ -177,7 +177,7 @@ export function AdminPageEditor({ pageId }) {
             headerActions: ({ children }) => (
               <>
                 <Flex align="center" gap={8} style={{ marginRight: 8 }}>
-                  <span style={{ fontSize: 13, color: published ? undefined : "#888" }}>
+                  <span style={{ fontSize: 13, color: published ? undefined : "var(--ant-color-text-tertiary)" }}>
                     {published ? "Published" : "Draft"}
                   </span>
                   <Switch

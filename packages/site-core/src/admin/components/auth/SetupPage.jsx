@@ -6,7 +6,15 @@ import { useEffect, useState } from "react";
 
 const { Title, Text } = Typography;
 
-export function SetupPage() {
+// The sign-in screens sit outside the admin layout, so they take the
+// admin mode as a prop: <SetupPage mode="light" /> (default "dark").
+const AUTH_COLORS = {
+  dark: { page: "#0a0a0a", card: "#141414", border: "#2a2a2a", title: "#e0e0e0" },
+  light: { page: "#f6f6f7", card: "#ffffff", border: "rgba(9, 9, 11, 0.1)", title: "#18181b" },
+};
+
+export function SetupPage({ mode = "dark" } = {}) {
+  const c = AUTH_COLORS[mode] ?? AUTH_COLORS.dark;
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [checking, setChecking] = useState(true);
@@ -46,7 +54,7 @@ export function SetupPage() {
 
   if (alreadySetup) {
     return (
-      <Flex align="center" justify="center" style={{ minHeight: "100vh", background: "#0a0a0a" }}>
+      <Flex align="center" justify="center" style={{ minHeight: "100vh", background: c.page }}>
         <Result
           status="info"
           title="Setup already complete"
@@ -65,18 +73,18 @@ export function SetupPage() {
     <Flex
       align="center"
       justify="center"
-      style={{ minHeight: "100vh", background: "#0a0a0a" }}
+      style={{ minHeight: "100vh", background: c.page }}
     >
       <Card
         style={{
           width: 420,
-          background: "#141414",
-          border: "1px solid #2a2a2a",
+          background: c.card,
+          border: `1px solid ${c.border}`,
         }}
       >
         <Flex vertical gap={24}>
           <div>
-            <Title level={4} style={{ margin: 0, color: "#e0e0e0" }}>
+            <Title level={4} style={{ margin: 0, color: c.title }}>
               Create Admin Account
             </Title>
             <Text type="secondary">
